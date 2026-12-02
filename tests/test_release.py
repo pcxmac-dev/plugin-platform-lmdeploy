@@ -28,10 +28,15 @@ def test_the_pins_are_the_figures_read_from_the_makers_release_metadata(world):
     nowhere else before the user's first install. (`world` stands the pins in; the module's own are read here from a
     fresh import of its source.)"""
     import importlib.util
+    import sys
 
     spec = importlib.util.spec_from_file_location("pinned", release.__file__)
     pinned = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(pinned)
+    sys.modules["pinned"] = pinned  # Python 3.12's dataclasses look the module up there while it runs
+    try:
+        spec.loader.exec_module(pinned)
+    finally:
+        del sys.modules["pinned"]
     assert (pinned.VERSION, pinned.TORCH, pinned.TORCHVISION, pinned.TORCH_BACKEND) == ("0.18.0", "2.11.0", "0.26.0",
                                                                                         "cu128")
     assert pinned.WHEELS["windows"][:3] == ("lmdeploy-0.18.0-cp312-cp312-win_amd64.whl", 58_831_511,
