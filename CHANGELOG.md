@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.2 (2026-12-05)
+
+Its tests hold on liminal-libs 1.118.0 (the T43 verify's blocking 1, Desktop/planning/logs/2026-12-05/t43/verify.md).
+liminal-libs 1.118.0 (T43 of D23) keeps an instance's log under the log folder (`<log folder>/plugin-lmdeploy/
+children/`), one per test run, no longer under each test's home. What the plugin does is unchanged; nothing of its own
+code changed.
+
+- The tests' stand-in child (conftest's `Kids`) writes at each start the line the library's child writes,
+  `liminal: NAME started (pid N)`, as the plugin's fallback check (`fell_back`) reads from the last of them. Without
+  it, a test's server read an earlier test's "Fallback to pytorch engine" warning in the same file and was stopped
+  (test_a_turbomind_server_is_left_running_by_the_status, after the rest of test_server.py). The tests pass on
+  liminal-libs 1.117.0 and 1.118.0.
+
 ## 0.1.1 (2026-11-26)
 
 Its lookup at the Hub and the lookups forgotten are asked only from the page too: Liminal's complete review

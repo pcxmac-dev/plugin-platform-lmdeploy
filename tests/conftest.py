@@ -269,6 +269,9 @@ class Kids:
                 self.alive, self.pid, self.since = True, 4300 + len(made), clock()
                 self.pidfile.parent.mkdir(parents=True, exist_ok=True)
                 self.pidfile.write_text(f"{self.pid} 1 99 1", encoding="ascii")
+                self.log.parent.mkdir(parents=True, exist_ok=True)
+                with self.log.open("a", encoding="utf-8") as f:  # the line the library's child writes at each start
+                    f.write(f"2026-11-26 01:00:00 liminal: {self.name} started (pid {self.pid}): a stand-in\n")
                 return self.pid
 
             @classmethod
