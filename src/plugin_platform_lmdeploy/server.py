@@ -344,7 +344,13 @@ def fell_back(p, instance) -> bool:
     When the live log's end holds no start line (moved since, or not there a moment after a move), the log is read
     back through the files it was moved to, newest first (`children.last_lines`: an older file only while each newer
     one was read whole), to the last start line. The live log alone is read when its end holds one, so the folder is
-    listed only when needed (each status draw reads this)."""
+    listed only when needed (each status draw reads this).
+
+    0.1.3 review fix (finding 1): a live log longer than its end read (LOG_TAIL) is decided from that end alone, as in
+    0.1.2, never read back: its last start is further back in the live log itself, and a liminal-libs before 1.115.1
+    (which the floor admits) would join the moved file's end to the cut window, so that an earlier run's start and
+    fallback at that end would be taken for this run's and a healthy server stopped. The read back is left to a live
+    log read whole (or not there), where the moved file's end is next to what was read on any library."""
     path = p.log_path(instance.name)
     mark, said = f"liminal: {instance.name} started (pid", FALLBACK.lower()
     try:
@@ -354,10 +360,12 @@ def fell_back(p, instance) -> bool:
             f.seek(max(0, size - LOG_TAIL))
             tail = f.read().decode("utf-8", "replace")
     except OSError:
-        tail = ""
+        size, tail = 0, ""
     at = tail.rfind(mark)
     if at >= 0:
         return said in tail[at:].lower()
+    if size > LOG_TAIL:  # cut: the last start is further back in this log, so nothing moved is this run's (finding 1)
+        return said in tail.lower()
     lines = children.last_lines(path, LOG_LINES)
     starts = [i for i, line in enumerate(lines) if mark in line]
     return any(said in line.lower() for line in lines[starts[-1] if starts else 0:])

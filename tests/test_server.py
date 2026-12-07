@@ -478,11 +478,18 @@ def moved(log):
     return to
 
 
-@pytest.mark.parametrize("after", ["2026-11-26 01:00:30,000 - lmdeploy - WARNING - a later line, after the move\n",
-                                   None], ids=["live-log-begun-anew", "no-live-log-yet"])
+LATER = "2026-11-26 01:00:30,000 - lmdeploy - WARNING - a later line, after the move\n"
+MANY = "".join(f"2026-11-26 01:01:{i % 60:02d},000 - lmdeploy - INFO - line {i} of the new live log\n"
+               for i in range(500))  # (the O17 review's finding 3: more lines than last_lines' default 40)
+
+
+@pytest.mark.parametrize("after", [LATER, None, MANY],
+                         ids=["live-log-begun-anew", "no-live-log-yet", "live-log-of-500-lines"])
 def test_a_fallback_written_just_before_its_log_was_moved_is_read(world, after):
     """The warning and the last start in the file the log was moved to, the live log begun anew with later lines (or
-    not there yet): the log is read back through the moved file to the last start line, and the server is stopped."""
+    not there yet): the log is read back through the moved file to the last start line, and the server is stopped.
+    The new live log may already hold hundreds of lines (the O17 review's finding 3): the count asked of the read
+    back (LOG_LINES) must not end it there."""
     p = ready(world)
     local(p)
     p.start("default")
@@ -525,3 +532,29 @@ def test_the_live_logs_start_line_is_read_without_the_moved_files(world, monkeyp
     log.write_text("2026-11-26 02:00:00 liminal: default started (pid 4302): ...\n", encoding="utf-8")
     monkeypatch.setattr(children, "last_lines", lambda *a, **k: pytest.fail("the moved files were read"))
     assert not server.fell_back(p, p.instance("default"))
+
+
+def test_a_cut_live_log_is_decided_from_its_end_alone(world, monkeypatch):
+    """The O17 review's finding 1: a live log longer than its end read (LOG_TAIL) whose end holds no start line is
+    decided from that end alone, never read back through the moved files: on a liminal-libs before 1.115.1 (the floor
+    admits 1.99.0) `last_lines` joined the moved file's end to the cut window, so an earlier run's start and fallback
+    there stopped a healthy server whose start line is further back in the live log."""
+    p = ready(world)
+    local(p)
+    p.start("default")
+    child = world.kids.made[-1]
+    fell_back_log(p)  # an earlier run's start and its fallback warning, then the log moved aside
+    log = p.log_path("default")
+    moved(log)
+    filler = "2026-11-26 02:00:01,000 - lmdeploy - INFO - " + "x" * 100 + "\n"
+    body = "2026-11-26 02:00:00 liminal: default started (pid 4302): ...\n" + filler * (300 * 1024 // len(filler))
+    log.write_bytes(body.encode("utf-8"))
+    assert log.stat().st_size > server.LOG_TAIL and "started (pid" not in body[-server.LOG_TAIL:]
+    monkeypatch.setattr(children, "last_lines", lambda *a, **k: pytest.fail("a cut live log was read back"))
+    assert not server.fell_back(p, p.instance("default"))
+    p.status()
+    assert child.stops == 0 and child.alive
+    with log.open("ab") as f:  # a warning in the cut end is this run's: the server is stopped, as in 0.1.2
+        f.write(b"2026-11-26 03:00:00,000 - lmdeploy - WARNING - archs.py:51 - Fallback to pytorch engine because "
+                b"turbomind is not built.\n")
+    assert server.fell_back(p, p.instance("default"))

@@ -3,24 +3,40 @@
 ## 0.1.3 (2026-12-07)
 
 O17 follow-ups: the T47 review's L3 (Desktop/planning/logs/2026-12-04/t47/review.md) and the T43 verify3's item 2
-(logs/2026-12-05/t43/verify3.md).
+(logs/2026-12-05/t43/verify3.md), with the O17 review's fixes (logs/2026-12-07/O17-followups/mcp-lmdeploy/review.md:
+findings 1, 3, 4's words and 6).
 
 - **A fallback written just before its log was moved is read** (`server.fell_back`, the T47 review's L3). An
   instance's log past its size is moved aside to a dated name (liminal-libs' `logs.move_aside`) and a new one begun;
   the check read only the live log's end, so a "Fallback to pytorch engine" warning, and the start line before it,
-  written just before the move were missed and a server on PyTorch's engine ran on. When the live log's end holds no
-  start line (moved since, or not there a moment after a move), the log is now read back through the files it was
-  moved to (`children.last_lines`, newest first, an older file only while each newer one was read whole) to the last
-  "liminal: NAME started (pid" line, and a warning after it stops the server. A start line in the live log's end is
-  decided from it alone, as before, so the folder is listed only when needed (the status draws it each time).
-  `LOG_LINES` (LOG_TAIL // 2) is the count asked of `last_lines`, so its count never ends a read before its bytes do.
+  written just before the move were missed and a server on PyTorch's engine ran on. When the live log was read whole
+  (or is not there, a moment after a move) and holds no start line, the log is now read back through the files it was
+  moved to (`children.last_lines`, newest first) to the last "liminal: NAME started (pid" line, and a warning after it
+  stops the server. A start line in the live log's end is decided from it alone, as before. A live log longer than
+  its end read (LOG_TAIL) whose end holds no start line is decided from that end alone, as in 0.1.2, never read back
+  (the O17 review's finding 1): its last start is further back in the live log itself, and before liminal-libs 1.115.1
+  (the floor, 1.99.0, admits them) `last_lines` went on to the moved file after a cut window, so an earlier run's
+  start and fallback at that file's end were taken for this run's and a healthy server was stopped. `LOG_LINES`
+  (LOG_TAIL // 2) is the count asked of `last_lines`, so its count never ends a read before its bytes do.
+- **What a status draw costs.** A server whose log was moved since its start has no start line in its live log, so
+  each status draw and each serving ask lists the log's folder and reads the end of the newest moved file, for each
+  running instance, until it is started again (measured in the O17 review: about 1 ms a call, 4 ms beside 2,000
+  files, against 0.2 to 0.3 ms). A server whose start line is in its live log's end reads that end alone.
 - **Each test's own log folder** (tests/conftest.py's `nothing_outside`: LIMINAL_LOG_DIR = tmp_path/log, pinned by
-  LIMINAL_LOG_PINNED=1). On liminal-libs 1.118.0 an instance's log is `<log folder>/plugin-lmdeploy/children/
-  <name>.log`, one file for the whole test run: a test read the lines (and now would read the moved files) of the
-  tests before it. Now they are the test's alone.
-- Tests (test_server.py): `test_each_test_has_its_own_log_folder`, `test_a_fallback_written_just_before_its_log_was_
-  moved_is_read` (the live log begun anew, and not there yet), `test_an_earlier_runs_fallback_in_a_moved_file_is_not_
-  this_ones`, `test_the_live_logs_start_line_is_read_without_the_moved_files`.
+  LIMINAL_LOG_PINNED=1). On liminal-libs 1.118.0 an instance's log is
+  `<log folder>/plugin-lmdeploy/children/<name>.log`, one file for the whole test run: a test read the lines (and now
+  would read the moved files) of the tests before it. Now they are the test's alone.
+- Tests (test_server.py):
+  - `test_each_test_has_its_own_log_folder`;
+  - `test_a_fallback_written_just_before_its_log_was_moved_is_read` (the live log begun anew, not there yet, and
+    begun anew with 500 lines: the review's finding 3, which fails with `LOG_LINES = 40`);
+  - `test_an_earlier_runs_fallback_in_a_moved_file_is_not_this_ones`;
+  - `test_the_live_logs_start_line_is_read_without_the_moved_files`;
+  - `test_a_cut_live_log_is_decided_from_its_end_alone` (the review's finding 1: `last_lines` is never called for a
+    cut live log, an earlier run's fallback in the moved file leaves the server running, a warning in the cut end
+    stops it).
+- Open (the review's finding 2, rare): moved files are read newest first by the time in their names, so a clock set
+  back between two moves can put an earlier run's fallback first and stop a healthy server.
 
 ## 0.1.2 (2026-12-05)
 
