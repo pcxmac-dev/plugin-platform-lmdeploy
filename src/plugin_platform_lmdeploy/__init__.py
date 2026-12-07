@@ -48,7 +48,7 @@ from . import apis, models, release, server
 from .apis import APIS
 from .release import Here
 
-__version__ = "0.1.2"
+__version__ = "0.1.3"
 __all__ = ["MACHINE", "LmdeployPlugin", "Here", "__version__"]
 
 ABOUT = ("LMDeploy on this PC or another machine: its environment installed, a server per model started and stopped "

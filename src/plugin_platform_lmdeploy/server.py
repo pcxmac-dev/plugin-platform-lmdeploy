@@ -87,6 +87,9 @@ TIKTOKEN = "o200k_base.tiktoken"  # GPT-OSS's vocabulary, which openai-harmony d
 TIKTOKEN_SHA256 = "446a9538cb6c348e3516120d7c08b09f57c36495e2acfffe59a5bf8b0cfb1a2d"  # what openai-harmony 0.0.8 checks
 FALLBACK = "Fallback to pytorch engine"  # LMDeploy's warning when its command hands a model to PyTorch
 LOG_TAIL = 256 << 10  # the end of a log read for that warning
+# 0.1.3: the lines read back through the files a log was moved to (children.last_lines), when its last start is not in
+# the live log's end: as many as LOG_TAIL can hold, so the count never ends a read before its bytes do
+LOG_LINES = LOG_TAIL // 2
 OWNER = "lmdeploy"  # what its /v1/models says of each model (owned_by): how LMDeploy is told apart
 NOT_YET = "it runs but does not answer yet: LMDeploy loads its model before it serves. Log shows where it is."
 
@@ -334,8 +337,16 @@ def launch(p, instance, key: str = "") -> children.Launch:
 def fell_back(p, instance) -> bool:
     """Whether a local instance's log says LMDeploy handed its model to the PyTorch engine since its last start (its
     log's end read, from the line the library's child writes at each start, "liminal: NAME started (pid N)": the log
-    is appended to across starts, so an earlier run's warning is not this one's. A file, nothing run)."""
+    is appended to across starts, so an earlier run's warning is not this one's. A file, nothing run).
+
+    0.1.3 (O17, the T47 review's L3): a log past its size is moved aside to a dated name (`logs.move_aside`) and a new
+    one begun, so the last start, and a warning written just before the move, can be in the file it was moved to.
+    When the live log's end holds no start line (moved since, or not there a moment after a move), the log is read
+    back through the files it was moved to, newest first (`children.last_lines`: an older file only while each newer
+    one was read whole), to the last start line. The live log alone is read when its end holds one, so the folder is
+    listed only when needed (each status draw reads this)."""
     path = p.log_path(instance.name)
+    mark, said = f"liminal: {instance.name} started (pid", FALLBACK.lower()
     try:
         with open(path, "rb") as f:
             f.seek(0, os.SEEK_END)
@@ -343,9 +354,13 @@ def fell_back(p, instance) -> bool:
             f.seek(max(0, size - LOG_TAIL))
             tail = f.read().decode("utf-8", "replace")
     except OSError:
-        return False
-    at = tail.rfind(f"liminal: {instance.name} started (pid")
-    return FALLBACK.lower() in (tail[at:] if at >= 0 else tail).lower()
+        tail = ""
+    at = tail.rfind(mark)
+    if at >= 0:
+        return said in tail[at:].lower()
+    lines = children.last_lines(path, LOG_LINES)
+    starts = [i for i, line in enumerate(lines) if mark in line]
+    return any(said in line.lower() for line in lines[starts[-1] if starts else 0:])
 
 
 def fallback_words(name: str, stopped: str) -> str:

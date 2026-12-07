@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.1.3 (2026-12-07)
+
+O17 follow-ups: the T47 review's L3 (Desktop/planning/logs/2026-12-04/t47/review.md) and the T43 verify3's item 2
+(logs/2026-12-05/t43/verify3.md).
+
+- **A fallback written just before its log was moved is read** (`server.fell_back`, the T47 review's L3). An
+  instance's log past its size is moved aside to a dated name (liminal-libs' `logs.move_aside`) and a new one begun;
+  the check read only the live log's end, so a "Fallback to pytorch engine" warning, and the start line before it,
+  written just before the move were missed and a server on PyTorch's engine ran on. When the live log's end holds no
+  start line (moved since, or not there a moment after a move), the log is now read back through the files it was
+  moved to (`children.last_lines`, newest first, an older file only while each newer one was read whole) to the last
+  "liminal: NAME started (pid" line, and a warning after it stops the server. A start line in the live log's end is
+  decided from it alone, as before, so the folder is listed only when needed (the status draws it each time).
+  `LOG_LINES` (LOG_TAIL // 2) is the count asked of `last_lines`, so its count never ends a read before its bytes do.
+- **Each test's own log folder** (tests/conftest.py's `nothing_outside`: LIMINAL_LOG_DIR = tmp_path/log, pinned by
+  LIMINAL_LOG_PINNED=1). On liminal-libs 1.118.0 an instance's log is `<log folder>/plugin-lmdeploy/children/
+  <name>.log`, one file for the whole test run: a test read the lines (and now would read the moved files) of the
+  tests before it. Now they are the test's alone.
+- Tests (test_server.py): `test_each_test_has_its_own_log_folder`, `test_a_fallback_written_just_before_its_log_was_
+  moved_is_read` (the live log begun anew, and not there yet), `test_an_earlier_runs_fallback_in_a_moved_file_is_not_
+  this_ones`, `test_the_live_logs_start_line_is_read_without_the_moved_files`.
+
 ## 0.1.2 (2026-12-05)
 
 Its tests hold on liminal-libs 1.118.0 (the T43 verify's blocking 1, Desktop/planning/logs/2026-12-05/t43/verify.md).

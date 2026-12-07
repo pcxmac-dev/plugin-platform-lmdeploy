@@ -448,3 +448,80 @@ def test_a_turbomind_server_is_left_running_by_the_status(world):
     p.status()
     p.serving()
     assert child.stops == 0 and child.alive
+
+
+# -- 0.1.3 (O17): each test's own log folder (the T43 verify3's item 2); a moved log read back (the T47 review's L3) --
+def test_each_test_has_its_own_log_folder(world, tmp_path):
+    """An instance's log is under this test's folder (conftest's LIMINAL_LOG_DIR, tmp_path/log), not one folder of
+    the whole test run, so no earlier test's lines (a start, a fallback warning, a moved file) are in it."""
+    p = ready(world)
+    local(p)
+    log = p.log_path("default")
+    assert tmp_path in log.parents, log
+    assert not log.exists() and not (log.parent.exists() and list(log.parent.glob("default.*")))
+    p.start("default")
+    assert log.read_text(encoding="utf-8").count("liminal: default started (pid") == 1
+
+
+def moved(log):
+    """The log moved aside as the library moves it past its size (`logs.move_aside`: a dated name beside it; the
+    numbered `.1` of before 1.115.1 on an older library), the new name."""
+    from liminal_libs import logs
+
+    aside = getattr(logs, "move_aside", None)
+    if aside is not None:
+        to = aside(log)
+        assert to is not None and not log.exists()
+        return to
+    to = log.with_name(log.name + ".1")
+    log.rename(to)
+    return to
+
+
+@pytest.mark.parametrize("after", ["2026-11-26 01:00:30,000 - lmdeploy - WARNING - a later line, after the move\n",
+                                   None], ids=["live-log-begun-anew", "no-live-log-yet"])
+def test_a_fallback_written_just_before_its_log_was_moved_is_read(world, after):
+    """The warning and the last start in the file the log was moved to, the live log begun anew with later lines (or
+    not there yet): the log is read back through the moved file to the last start line, and the server is stopped."""
+    p = ready(world)
+    local(p)
+    p.start("default")
+    child = world.kids.made[-1]
+    fell_back_log(p)
+    log = p.log_path("default")
+    moved(log)
+    if after is not None:
+        log.write_text(after, encoding="utf-8")
+    problem = p.status().get("problem", "")
+    assert "handed its model to its PyTorch engine" in problem and "it is stopped" in problem, problem
+    assert child.stops == 1 and not child.alive and world.transport.asked == []
+
+
+def test_an_earlier_runs_fallback_in_a_moved_file_is_not_this_ones(world):
+    """Read back through a moved file, a warning before the last start line is still an earlier run's: left running."""
+    p = ready(world)
+    local(p)
+    p.start("default")
+    log = p.log_path("default")
+    log.write_text("2026-11-25 23:00:00 liminal: default started (pid 4100): ...\n"
+                   "2026-11-25 23:00:09,000 - lmdeploy - WARNING - Fallback to pytorch engine because ...\n"
+                   "2026-11-26 01:00:00 liminal: default started (pid 4301): ...\n", encoding="utf-8")
+    moved(log)
+    log.write_text("2026-11-26 01:00:30,000 - lmdeploy - WARNING - a later line, after the move\n", encoding="utf-8")
+    p.status()
+    assert world.kids.made[-1].stops == 0 and world.kids.made[-1].alive
+    assert not server.fell_back(p, p.instance("default"))
+
+
+def test_the_live_logs_start_line_is_read_without_the_moved_files(world, monkeypatch):
+    """A start line in the live log's end: decided from it alone, the folder never listed (each status draw reads
+    this), and a moved file's warning (an earlier run's) never read."""
+    p = ready(world)
+    local(p)
+    p.start("default")
+    log = p.log_path("default")
+    fell_back_log(p)
+    moved(log)
+    log.write_text("2026-11-26 02:00:00 liminal: default started (pid 4302): ...\n", encoding="utf-8")
+    monkeypatch.setattr(children, "last_lines", lambda *a, **k: pytest.fail("the moved files were read"))
+    assert not server.fell_back(p, p.instance("default"))

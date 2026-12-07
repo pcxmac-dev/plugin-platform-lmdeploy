@@ -53,6 +53,7 @@ TOKEN = "hf_StandInTokenOfTheTests0123456789"  # a token a test keeps: it is in 
 DECLARED = ("MASSIVE_API_KEY", "LIMINAL_AI_LMDEPLOY_HF_TOKEN")  # what the registry says the installed plugins declare
 WSL_RELEASE = "6.6.87.2-microsoft-standard-WSL2"
 PREFIXES = ("LMDEPLOY_", "HF_", "LIMINAL_AI_", "UV_", "TIKTOKEN_", "RAY_")
+LOG_DIR = "log"  # each test's own log folder, under its tmp_path
 
 # -- the guard -----------------------------------------------------------------------------------------------------
 STOOD_IN = [
@@ -79,7 +80,7 @@ class Reached(BaseException):
 
 
 @pytest.fixture(autouse=True)
-def nothing_outside(monkeypatch):
+def nothing_outside(monkeypatch, tmp_path):
     reached: list[str] = []
 
     def refuse(what):
@@ -97,6 +98,11 @@ def nothing_outside(monkeypatch):
     for name in list(os.environ):
         if name.upper().startswith(PREFIXES):
             monkeypatch.delenv(name, raising=False)
+    # 0.1.3 (O17, the T43 verify3's item 2): the log folder each test's own, `tmp_path/log` (pinned, as the library's
+    # test guard pins the run's), so an instance's log (`<log folder>/plugin-lmdeploy/children/<name>.log` on
+    # liminal-libs 1.118.0) and the files it was moved to are this test's alone, never an earlier test's
+    monkeypatch.setenv("LIMINAL_LOG_DIR", str(tmp_path / LOG_DIR))
+    monkeypatch.setenv("LIMINAL_LOG_PINNED", "1")
     yield reached
     assert not reached, f"the test reached the outside for real: {reached}"
 
